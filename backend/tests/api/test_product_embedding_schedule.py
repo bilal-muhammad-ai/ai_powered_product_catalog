@@ -90,3 +90,58 @@ def test_embedding_sync_follows_name_and_category_only(client, monkeypatch):
     assert moved.status_code == 200, moved.text
     assert moved.json()["category_id"] == child.json()["id"]
     assert recorded == [product_id, product_id, product_id]
+
+
+def test_delete_schedules_embedding_removal(client, monkeypatch):
+    removed: list[uuid.UUID] = []
+
+    def record(product_id: uuid.UUID) -> None:
+        removed.append(product_id)
+
+    monkeypatch.setattr("app.api.v1.products.remove_product_embedding", record)
+
+    unit = _unit(client, "bag-del")
+    category, type_attribute, opc, weight, bag50 = _cement(client)
+    payload = _body(
+        category["id"],
+        unit["id"],
+        "OPC Cement 50 kg",
+        "CEM-DEL",
+        type_attribute["id"],
+        opc["id"],
+        weight["id"],
+        bag50["id"],
+    )
+    created = client.post("/api/v1/products", json=payload)
+    assert created.status_code == 201, created.text
+    product_id = uuid.UUID(created.json()["id"])
+
+    deleted = client.delete(f"/api/v1/products/{product_id}")
+    assert deleted.status_code == 204, deleted.text
+    assert removed == [product_id]
+
+    stocked = client.post(
+        "/api/v1/products",
+        json=payload | {"name": "OPC Cement stocked", "sku": "CEM-STOCK"},
+    )
+    assert stocked.status_code == 201, stocked.text
+    stocked_id = stocked.json()["id"]
+    opening = client.post(
+        "/api/v1/inventory/opening-stock",
+        json={
+            "transaction_date": "2026-11-18",
+            "post": True,
+            "items": [
+                {
+                    "product_id": stocked_id,
+                    "unit_id": unit["id"],
+                    "quantity": "6",
+                    "unit_cost": "8",
+                }
+            ],
+        },
+    )
+    assert opening.status_code == 201, opening.text
+    blocked = client.delete(f"/api/v1/products/{stocked_id}")
+    assert blocked.status_code == 409
+    assert removed == [product_id]

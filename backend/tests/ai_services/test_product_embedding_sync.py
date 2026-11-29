@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import pytest
 from sqlalchemy.orm import Session
 
-from app.background.product_tasks import sync_product_embedding
+from app.background.product_tasks import remove_product_embedding, sync_product_embedding
 from app.models.category import Category
 from app.models.enums import UnitType
 from app.models.product import Product
@@ -208,3 +208,79 @@ def test_find_by_product_id_scrolls_with_a_metadata_filter(monkeypatch):
     query_filter = client.calls[0]["scroll_filter"]
     assert query_filter.must[0].key == "product_id"
     assert query_filter.must[0].match.value == "p1"
+
+
+def test_delete_by_product_id_uses_a_metadata_filter(monkeypatch):
+    class FakeClient:
+        def __init__(self) -> None:
+            self.deleted: list[dict] = []
+
+        def collection_exists(self, name: str) -> bool:
+            return name == "catalogue_products"
+
+        def delete(self, **kwargs):
+            self.deleted.append(kwargs)
+
+    monkeypatch.setattr("qdrant_client.QdrantClient", lambda url: None)
+    store = QdrantProductStore("http://localhost:6333", "catalogue_products")
+    client = FakeClient()
+    store._client = client
+
+    store.delete_by_product_id("p1")
+
+    assert len(client.deleted) == 1
+    assert client.deleted[0]["collection_name"] == "catalogue_products"
+    condition = client.deleted[0]["points_selector"].filter.must[0]
+    assert condition.key == "product_id"
+    assert condition.match.value == "p1"
+
+
+def test_delete_by_product_id_skips_a_missing_collection(monkeypatch):
+    class FakeClient:
+        def collection_exists(self, name: str) -> bool:
+            return False
+
+        def delete(self, **kwargs):
+            raise AssertionError("delete should not run")
+
+    monkeypatch.setattr("qdrant_client.QdrantClient", lambda url: None)
+    store = QdrantProductStore("http://localhost:6333", "catalogue_products")
+    store._client = FakeClient()
+
+    store.delete_by_product_id("p1")
+
+
+def test_remove_deletes_by_metadata_product_id(monkeypatch):
+    class Store:
+        def __init__(self) -> None:
+            self.deleted: list[str] = []
+
+        def delete_by_product_id(self, product_id: str) -> None:
+            self.deleted.append(product_id)
+
+    store = Store()
+
+    def load_models():
+        raise AssertionError("embedding models should not load")
+
+    monkeypatch.setattr("app.background.product_tasks._product_store", lambda: store)
+    monkeypatch.setattr("app.background.product_tasks._index_components", load_models)
+    product_id = uuid.uuid4()
+
+    remove_product_embedding(product_id)
+
+    assert store.deleted == [str(product_id)]
+
+
+def test_remove_logs_failure(monkeypatch, caplog):
+    class BrokenStore:
+        def delete_by_product_id(self, product_id: str) -> None:
+            raise RuntimeError("qdrant unavailable")
+
+    monkeypatch.setattr("app.background.product_tasks._product_store", lambda: BrokenStore())
+    product_id = uuid.uuid4()
+
+    with caplog.at_level(logging.ERROR):
+        remove_product_embedding(product_id)
+
+    assert f"failed to remove embedding for product {product_id}" in caplog.text

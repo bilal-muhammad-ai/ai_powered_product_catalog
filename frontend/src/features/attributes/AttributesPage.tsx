@@ -10,10 +10,37 @@ import {
   updateAttribute,
 } from "../../api/resources"
 import type { Attribute, DataType } from "../../api/types"
-import { Button, Card, ConfirmationDialog, ErrorNote, Field, PageHeader } from "../../components/ui"
+import { Button, Card, ConfirmationDialog, ErrorNote, Field, Modal, PageHeader } from "../../components/ui"
 import { flattenCategories } from "../../lib/tree"
 
 const DATA_TYPES: DataType[] = ["text", "number", "boolean", "date", "single_select", "multi_select"]
+
+type AttributeDraft = {
+  id: string
+  name: string
+  is_required: boolean
+  is_filterable: boolean
+  inherit_to_children: boolean
+}
+
+function draftFrom(attribute: Attribute): AttributeDraft {
+  return {
+    id: attribute.id,
+    name: attribute.name,
+    is_required: attribute.is_required,
+    is_filterable: attribute.is_filterable,
+    inherit_to_children: attribute.inherit_to_children,
+  }
+}
+
+function updateBody(draft: AttributeDraft) {
+  return {
+    name: draft.name.trim(),
+    is_required: draft.is_required,
+    is_filterable: draft.is_filterable,
+    inherit_to_children: draft.inherit_to_children,
+  }
+}
 
 export function AttributesPage() {
   const { categoryId = "" } = useParams()
@@ -26,6 +53,8 @@ export function AttributesPage() {
   const [required, setRequired] = useState(false)
   const [optionLabel, setOptionLabel] = useState<Record<string, string>>({})
   const [pendingDelete, setPendingDelete] = useState<Attribute | null>(null)
+  const [editing, setEditing] = useState<AttributeDraft | null>(null)
+  const [editError, setEditError] = useState<string | null>(null)
 
   async function reload() {
     const [rows, tree] = await Promise.all([listAttributes(categoryId), listCategories()])
@@ -59,6 +88,24 @@ export function AttributesPage() {
       await reload()
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Could not save the attribute")
+    }
+  }
+
+  function openEdit(attribute: Attribute) {
+    setEditError(null)
+    setEditing(draftFrom(attribute))
+  }
+
+  async function saveEdit(event: FormEvent) {
+    event.preventDefault()
+    if (!editing) return
+    setEditError(null)
+    try {
+      await updateAttribute(editing.id, updateBody(editing))
+      setEditing(null)
+      await reload()
+    } catch (reason) {
+      setEditError(reason instanceof Error ? reason.message : "Could not update the attribute")
     }
   }
 
@@ -114,6 +161,7 @@ export function AttributesPage() {
           onChanged={reload}
           onError={setError}
           onDelete={setPendingDelete}
+          onEdit={openEdit}
         />
       </section>
       <section>
@@ -133,6 +181,67 @@ export function AttributesPage() {
           ))}
         </div>
       </section>
+      {editing ? (
+        <Modal
+          title="Edit attribute"
+          onClose={() => {
+            setEditing(null)
+            setEditError(null)
+          }}
+        >
+          <form onSubmit={(event) => void saveEdit(event)}>
+            <ErrorNote message={editError} />
+            <div className="grid gap-3">
+              <Field label="Name">
+                <input
+                  className="field"
+                  value={editing.name}
+                  onChange={(event) => setEditing({ ...editing, name: event.target.value })}
+                  required
+                />
+              </Field>
+              <div className="flex flex-wrap gap-4">
+                <label className="flex items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={editing.is_required}
+                    onChange={(event) => setEditing({ ...editing, is_required: event.target.checked })}
+                  />
+                  Required
+                </label>
+                <label className="flex items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={editing.is_filterable}
+                    onChange={(event) => setEditing({ ...editing, is_filterable: event.target.checked })}
+                  />
+                  Filterable
+                </label>
+                <label className="flex items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={editing.inherit_to_children}
+                    onChange={(event) => setEditing({ ...editing, inherit_to_children: event.target.checked })}
+                  />
+                  Inherit to child categories
+                </label>
+              </div>
+            </div>
+            <div className="mt-4 flex justify-end gap-2">
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  setEditing(null)
+                  setEditError(null)
+                }}
+              >
+                Back
+              </Button>
+              <Button type="submit">Save</Button>
+            </div>
+          </form>
+        </Modal>
+      ) : null}
       {pendingDelete ? (
         <ConfirmationDialog
           title="Delete attribute"
@@ -159,6 +268,7 @@ function AttributeList({
   onChanged,
   onError,
   onDelete,
+  onEdit,
 }: {
   attributes: Attribute[]
   optionLabel: Record<string, string>
@@ -166,6 +276,7 @@ function AttributeList({
   onChanged: () => Promise<void>
   onError: (message: string) => void
   onDelete: (attribute: Attribute) => void
+  onEdit: (attribute: Attribute) => void
 }) {
   if (attributes.length === 0) {
     return <p className="text-sm text-stone-500">No attributes on this category yet.</p>
@@ -186,6 +297,9 @@ function AttributeList({
               </p>
             </div>
             <div className="flex gap-2">
+              <Button variant="ghost" onClick={() => onEdit(attribute)}>
+                Edit
+              </Button>
               <Button
                 variant="ghost"
                 onClick={() =>
