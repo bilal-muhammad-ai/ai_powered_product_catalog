@@ -57,6 +57,7 @@ def db(engine) -> Generator[Session, None, None]:
 def skip_product_embedding_sync(monkeypatch: pytest.MonkeyPatch) -> None:
     """Product API tests must not load embedding models or talk to Qdrant."""
     monkeypatch.setattr("app.api.v1.products.sync_product_embedding", lambda product_id: None)
+    monkeypatch.setattr("app.api.v1.products.remove_product_embedding", lambda product_id: None)
 
 
 @pytest.fixture

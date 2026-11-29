@@ -36,6 +36,9 @@ class ProductStore(Protocol):
     def delete_ids(self, ids: list[str]) -> None:
         """Remove the given points."""
 
+    def delete_by_product_id(self, product_id: str) -> None:
+        """Remove every point whose payload product_id matches."""
+
 
 class QdrantProductStore:
     def __init__(self, url: str, collection: str) -> None:
@@ -140,6 +143,21 @@ class QdrantProductStore:
                 collection_name=self._collection,
                 points_selector=PointIdsList(points=ids[start : start + _SCROLL_PAGE]),
             )
+
+    def delete_by_product_id(self, product_id: str) -> None:
+        """Remove every point whose payload product_id matches."""
+        from qdrant_client.models import FieldCondition, Filter, FilterSelector, MatchValue
+
+        if not self._client.collection_exists(self._collection):
+            return
+        self._client.delete(
+            collection_name=self._collection,
+            points_selector=FilterSelector(
+                filter=Filter(
+                    must=[FieldCondition(key="product_id", match=MatchValue(value=product_id))]
+                )
+            ),
+        )
 
     def _require_hybrid_schema(self) -> None:
         params = self._client.get_collection(self._collection).config.params

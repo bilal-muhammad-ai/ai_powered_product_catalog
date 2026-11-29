@@ -4,7 +4,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, Query, Response, status
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_db
-from app.background.product_tasks import sync_product_embedding
+from app.background.product_tasks import remove_product_embedding, sync_product_embedding
 from app.models.enums import ProductStatus
 from app.schemas.common import Page
 from app.schemas.product import ProductDetail, ProductListItem, ProductWrite
@@ -71,6 +71,12 @@ def update_product(
 
 
 @router.delete("/{product_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_product(product_id: uuid.UUID, db: Session = Depends(get_db)) -> Response:
+def delete_product(
+    product_id: uuid.UUID,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+) -> Response:
     product_service.delete_product(db, product_service.get_product(db, product_id))
+    db.commit()
+    background_tasks.add_task(remove_product_embedding, product_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

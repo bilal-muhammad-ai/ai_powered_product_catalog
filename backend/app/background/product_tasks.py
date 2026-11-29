@@ -29,15 +29,23 @@ _sparse_embedder: SparseEmbedder | None = None
 _store: QdrantProductStore | None = None
 
 
+def _product_store() -> QdrantProductStore:
+    """Reuse the Qdrant client without loading embedding models."""
+    global _store
+    if _store is None:
+        settings = get_settings()
+        _store = QdrantProductStore(settings.qdrant_url, settings.qdrant_collection)
+    return _store
+
+
 def _index_components() -> tuple[Embedder, SparseEmbedder, QdrantProductStore]:
     """Reuse the reindex models and collection for the life of this process."""
-    global _embedder, _sparse_embedder, _store
-    if _embedder is None or _sparse_embedder is None or _store is None:
+    global _embedder, _sparse_embedder
+    if _embedder is None or _sparse_embedder is None:
         settings = get_settings()
         _embedder = HuggingFaceEmbedder(settings.hf_embedding_model, settings.hf_token)
         _sparse_embedder = FastEmbedSparseEmbedder(settings.sparse_embedding_model)
-        _store = QdrantProductStore(settings.qdrant_url, settings.qdrant_collection)
-    return _embedder, _sparse_embedder, _store
+    return _embedder, _sparse_embedder, _product_store()
 
 
 def sync_product_embedding(product_id: uuid.UUID) -> None:
@@ -94,3 +102,11 @@ def _sync_product_embedding(db: Session, product_id: uuid.UUID) -> None:
             )
         ]
     store.upsert(points)
+
+
+def remove_product_embedding(product_id: uuid.UUID) -> None:
+    """Remove vector points for one product. Failures are logged only."""
+    try:
+        _product_store().delete_by_product_id(str(product_id))
+    except Exception:
+        logger.exception("failed to remove embedding for product %s", product_id)
