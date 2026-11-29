@@ -9,6 +9,8 @@ export default defineConfig(({ mode }) => {
     server: {
       host: "0.0.0.0",
       port: 5173,
+      // Phone traffic arrives through a tunnel hostname, which Vite would otherwise reject.
+      allowedHosts: true,
       proxy: {
         "/api": { target, changeOrigin: true },
         "/health": { target, changeOrigin: true },
