@@ -27,6 +27,23 @@ export type OrderItem = {
   net_quantity: string | null
 }
 
+export type OrderLedger = {
+  id: string
+  order_amount: string
+  amount_paid: string
+  remaining_balance: string
+  status: "unpaid" | "partially_paid" | "paid"
+}
+
+export type OrderCustomer = {
+  id: string
+  name: string
+  phone: string | null
+  address: string | null
+  is_active: boolean
+  outstanding_balance: string
+}
+
 export type Order = {
   id: string
   order_number: string
@@ -48,6 +65,9 @@ export type Order = {
   updated_at: string
   inventory_transaction_id: string | null
   inventory_transaction_number: string | null
+  customer_id: string | null
+  customer: OrderCustomer | null
+  ledger: OrderLedger | null
   items: OrderItem[]
 }
 
@@ -58,6 +78,7 @@ export type OrderListItem = {
   order_date: string
   item_count: number
   grand_total: string
+  customer_name: string | null
   created_at: string
 }
 
@@ -143,6 +164,13 @@ export function cancelOrder(orderId: string) {
 
 export function completeOrder(orderId: string) {
   return api<Order>(`/api/v1/orders/${orderId}/complete`, { method: "POST" })
+}
+
+export function assignOrderCustomer(orderId: string, customerId: string) {
+  return api<Order>(`/api/v1/orders/${orderId}/customer`, {
+    method: "POST",
+    body: JSON.stringify({ customer_id: customerId }),
+  })
 }
 
 export function searchOrderCatalog(q: string) {

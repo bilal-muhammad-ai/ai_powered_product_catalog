@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react"
 import { Link, useNavigate, useParams } from "react-router-dom"
 import { Card, ConfirmationDialog, DataTable, ErrorNote, LoadingState, PageHeader, StatCard, StatGrid, tableCellClass, tableHeadClass } from "../../../components/ui"
+import { OrderCustomerPanel, customerCancelMessage } from "../../customers/components/OrderCustomerPanel"
 import { cancelOrder, completeOrder, confirmOrder, deleteOrder, readOrder, type Order } from "../api"
 import { OrderStatusBadge } from "../components/OrderStatusBadge"
 import { formatPkr, formatQty } from "../logic"
@@ -108,7 +109,9 @@ export function OrderDetailsPage() {
             pending === "confirm"
               ? "Confirm this order and issue the stock?"
               : pending === "cancel"
-                ? "Cancel this order and return the stock?"
+                ? order
+                  ? customerCancelMessage(order)
+                  : "Cancel this order and return the stock?"
                 : "Delete this draft?"
           }
           confirmLabel={pending === "delete" ? "Delete" : "Confirm"}
@@ -125,6 +128,7 @@ export function OrderDetailsPage() {
             <StatCard label="Quantity" value={formatQty(order.total_quantity)} />
             <StatCard label="Grand total" value={formatPkr(order.grand_total)} />
           </StatGrid>
+          <OrderCustomerPanel order={order} onAssigned={setOrder} />
           {order.inventory_transaction_id ? (
             <p className="mb-4 text-sm text-stone-600">
               Stock issue{" "}

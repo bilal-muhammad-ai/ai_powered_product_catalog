@@ -50,9 +50,17 @@ class Order(UUIDMixin, TimestampMixin, Base):
         unique=True,
         nullable=True,
     )
+    customer_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("customers.id", ondelete="RESTRICT"),
+        nullable=True,
+        index=True,
+    )
 
     items: Mapped[list["OrderItem"]] = relationship(
         back_populates="order",
         cascade="all, delete-orphan",
     )
     inventory_transaction: Mapped["InventoryTransaction | None"] = relationship("InventoryTransaction")
+    customer: Mapped["Customer | None"] = relationship(back_populates="orders")
+    ledger: Mapped["CustomerLedger | None"] = relationship(back_populates="order", uselist=False)

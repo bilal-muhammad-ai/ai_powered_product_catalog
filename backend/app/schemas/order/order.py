@@ -4,6 +4,7 @@ from decimal import Decimal
 
 from pydantic import BaseModel, Field, field_validator
 
+from app.models.customer.enums import LedgerStatus
 from app.models.order.enums import DiscountType, OrderStatus
 
 
@@ -61,6 +62,27 @@ class OrderItemOut(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class OrderCustomerOut(BaseModel):
+    id: uuid.UUID
+    name: str
+    phone: str | None
+    address: str | None
+    is_active: bool
+    outstanding_balance: Decimal
+
+
+class OrderLedgerOut(BaseModel):
+    id: uuid.UUID
+    order_amount: Decimal
+    amount_paid: Decimal
+    remaining_balance: Decimal
+    status: LedgerStatus
+
+
+class OrderCustomerAssign(BaseModel):
+    customer_id: uuid.UUID
+
+
 class OrderOut(BaseModel):
     id: uuid.UUID
     order_number: str
@@ -82,6 +104,9 @@ class OrderOut(BaseModel):
     updated_at: datetime
     inventory_transaction_id: uuid.UUID | None
     inventory_transaction_number: str | None
+    customer_id: uuid.UUID | None = None
+    customer: OrderCustomerOut | None = None
+    ledger: OrderLedgerOut | None = None
     items: list[OrderItemOut]
 
 
@@ -92,6 +117,7 @@ class OrderListItem(BaseModel):
     order_date: date
     item_count: int
     grand_total: Decimal
+    customer_name: str | None = None
     created_at: datetime
 
 

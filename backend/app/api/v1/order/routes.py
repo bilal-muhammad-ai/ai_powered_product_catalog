@@ -7,7 +7,9 @@ from sqlalchemy.orm import Session
 from app.api.deps import get_db
 from app.models.order.enums import OrderStatus
 from app.schemas.common import Page
-from app.schemas.order.order import OrderCatalogHit, OrderItemIn, OrderListItem, OrderOut, OrderWrite
+from app.schemas.customer.ledger import CustomerLedgerOut
+from app.schemas.order.order import OrderCatalogHit, OrderCustomerAssign, OrderItemIn, OrderListItem, OrderOut, OrderWrite
+from app.services.customer import customer_ledger
 from app.services.order import catalog as catalog_service
 from app.services.order import orders as order_service
 
@@ -108,3 +110,14 @@ def cancel_order(order_id: uuid.UUID, db: Session = Depends(get_db)) -> OrderOut
 @router.post("/{order_id}/complete", response_model=OrderOut)
 def complete_order(order_id: uuid.UUID, db: Session = Depends(get_db)) -> OrderOut:
     return order_service.to_order_out(order_service.complete_order(db, order_id))
+
+
+@router.post("/{order_id}/customer", response_model=OrderOut)
+def assign_customer(order_id: uuid.UUID, data: OrderCustomerAssign, db: Session = Depends(get_db)) -> OrderOut:
+    customer_ledger.assign_order_customer(db, order_id, data.customer_id)
+    return order_service.to_order_out(order_service.get_order(db, order_id))
+
+
+@router.get("/{order_id}/ledger", response_model=CustomerLedgerOut | None)
+def order_ledger(order_id: uuid.UUID, db: Session = Depends(get_db)) -> CustomerLedgerOut | None:
+    return customer_ledger.get_order_ledger(db, order_id)

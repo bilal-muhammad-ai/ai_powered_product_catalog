@@ -9,6 +9,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session, selectinload
 
 from app.core.exceptions import CatalogueError
+from app.models.customer.customer import Customer
 from app.models.enums import ProductStatus
 from app.models.order.enums import OrderStatus
 from app.models.order.item import OrderItem
@@ -16,7 +17,7 @@ from app.models.order.order import Order
 from app.models.order.sequence import OrderSequence
 from app.models.product import Product
 from app.models.unit import Unit
-from app.schemas.order.order import OrderItemIn, OrderItemOut, OrderListItem, OrderOut, OrderWrite
+from app.schemas.order.order import OrderCustomerOut, OrderItemIn, OrderItemOut, OrderLedgerOut, OrderListItem, OrderOut, OrderWrite
 from app.services.inventory_valuation import q_qty
 from app.services.order import inventory as order_inventory
 from app.services.order.calculation import order_amounts, q_money, q_value
@@ -58,6 +59,8 @@ def _load(db: Session, order_id: uuid.UUID) -> Order:
             selectinload(Order.items).selectinload(OrderItem.product).selectinload(Product.selling_unit),
             selectinload(Order.items).selectinload(OrderItem.product).selectinload(Product.net_quantity_unit),
             selectinload(Order.inventory_transaction),
+            selectinload(Order.customer),
+            selectinload(Order.ledger),
         )
     )
     if order is None:
@@ -164,6 +167,8 @@ def _item_out(item: OrderItem) -> OrderItemOut:
 def to_order_out(order: Order) -> OrderOut:
     quantity = q_qty(sum((item.quantity for item in order.items), Decimal("0")))
     transaction = order.inventory_transaction
+    customer = order.customer
+    ledger = order.ledger
     return OrderOut(
         id=order.id,
         order_number=order.order_number,
@@ -185,6 +190,26 @@ def to_order_out(order: Order) -> OrderOut:
         updated_at=order.updated_at,
         inventory_transaction_id=order.inventory_transaction_id,
         inventory_transaction_number=None if transaction is None else transaction.transaction_number,
+        customer_id=order.customer_id,
+        customer=None
+        if customer is None
+        else OrderCustomerOut(
+            id=customer.id,
+            name=customer.name,
+            phone=customer.phone,
+            address=customer.address,
+            is_active=customer.is_active,
+            outstanding_balance=customer.outstanding_balance,
+        ),
+        ledger=None
+        if ledger is None
+        else OrderLedgerOut(
+            id=ledger.id,
+            order_amount=ledger.order_amount,
+            amount_paid=ledger.amount_paid,
+            remaining_balance=ledger.remaining_balance,
+            status=ledger.status,
+        ),
         items=[_item_out(item) for item in order.items],
     )
 
@@ -322,7 +347,7 @@ def list_orders(
     item_count = (
         select(func.count(OrderItem.id)).where(OrderItem.order_id == Order.id).correlate(Order).scalar_subquery()
     )
-    stmt = select(Order, item_count)
+    stmt = select(Order, item_count, Customer.name).outerjoin(Customer, Order.customer_id == Customer.id)
     if q:
         stmt = stmt.where(Order.order_number.ilike(_like(q.strip()), escape="\\"))
     if status is not None:
@@ -343,7 +368,8 @@ def list_orders(
             order_date=order.order_date,
             item_count=count,
             grand_total=order.grand_total,
+            customer_name=customer_name,
             created_at=order.created_at,
         )
-        for order, count in rows
+        for order, count, customer_name in rows
     ], total

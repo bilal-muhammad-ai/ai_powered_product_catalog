@@ -7,6 +7,7 @@ function sectionLabel(pathname: string) {
   if (pathname.startsWith("/units")) return "Units"
   if (pathname.startsWith("/inventory")) return "Inventory"
   if (pathname.startsWith("/orders")) return "Orders"
+  if (pathname.startsWith("/customers")) return "Customers"
   return "Dashboard"
 }
 
