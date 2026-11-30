@@ -141,6 +141,7 @@ export function OrderListPage() {
           <thead className={tableHeadClass}>
             <tr>
               <th className={tableCellClass}>Number</th>
+              <th className={tableCellClass}>Customer</th>
               <th className={tableCellClass}>Date</th>
               <th className={tableCellClass}>Items</th>
               <th className={tableCellClass}>Total</th>
@@ -151,13 +152,13 @@ export function OrderListPage() {
           <tbody>
             {loading ? (
               <tr>
-                <td className="px-4 py-6 text-stone-500" colSpan={6}>
+                <td className="px-4 py-6 text-stone-500" colSpan={7}>
                   Loading orders…
                 </td>
               </tr>
             ) : items.length === 0 ? (
               <tr>
-                <td className="px-4 py-6 text-stone-500" colSpan={6}>
+                <td className="px-4 py-6 text-stone-500" colSpan={7}>
                   No orders yet.
                 </td>
               </tr>
@@ -169,6 +170,7 @@ export function OrderListPage() {
                       {item.order_number}
                     </Link>
                   </td>
+                  <td className="px-4 py-3">{item.customer_name || "—"}</td>
                   <td className="px-4 py-3">{item.order_date}</td>
                   <td className="px-4 py-3">{item.item_count}</td>
                   <td className="px-4 py-3">{formatPkr(item.grand_total)}</td>

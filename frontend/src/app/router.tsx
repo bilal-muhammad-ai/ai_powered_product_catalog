@@ -20,6 +20,8 @@ import { DashboardPage } from "../features/dashboard/DashboardPage"
 import { ProductFormPage } from "../features/products/ProductFormPage"
 import { ProductListPage } from "../features/products/ProductListPage"
 import { UnitsPage } from "../features/units/UnitsPage"
+import { CustomerDetailsPage } from "../features/customers/pages/CustomerDetailsPage"
+import { CustomersPage } from "../features/customers/pages/CustomersPage"
 
 export function AppRouter() {
   return (
@@ -47,6 +49,8 @@ export function AppRouter() {
         <Route path="/orders/:orderId/edit" element={<OrderFormPage />} />
         <Route path="/orders/:orderId/receipt" element={<OrderReceiptPage />} />
         <Route path="/orders/:orderId" element={<OrderDetailsPage />} />
+        <Route path="/customers" element={<CustomersPage />} />
+        <Route path="/customers/:customerId" element={<CustomerDetailsPage />} />
       </Routes>
     </AppShell>
   )

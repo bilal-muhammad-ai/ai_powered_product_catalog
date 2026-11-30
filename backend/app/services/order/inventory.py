@@ -14,6 +14,7 @@ from app.models.order.enums import OrderStatus
 from app.models.order.order import Order
 from app.models.product import Product
 from app.schemas.inventory import TransactionItemIn, TransactionWrite
+from app.services.customer.customer_ledger import settle_ledger_on_cancel
 from app.services.inventory_transactions import create_transaction, reverse_transaction
 from app.services.inventory_valuation import q_qty
 from app.services.unit_conversion import to_selling_quantity
@@ -76,6 +77,7 @@ def cancel_order(db: Session, order: Order) -> Order:
         raise CatalogueError("Only a confirmed order can be cancelled", 409)
     if locked.inventory_transaction_id is None:
         raise CatalogueError("This order has no stock issue to reverse", 409)
+    settle_ledger_on_cancel(db, locked)
     reverse_transaction(db, locked.inventory_transaction_id)
     locked.status = OrderStatus.cancelled
     locked.cancelled_at = _now()
