@@ -474,3 +474,37 @@ def test_concurrent_payments_cannot_over_allocate(engine):
         check.commit()
     finally:
         check.close()
+
+
+def test_pending_ledger_report(client):
+    unpaid_customer, _unpaid_order, unpaid = _tracked(client, name="Alpha Cement", order_date="2026-11-01")
+    partial_customer, _partial_order, partial = _tracked(client, name="Beta Builders", order_date="2026-11-15")
+    partial_pay = client.post(
+        f"/api/v1/customers/{partial_customer['id']}/ledger/{partial['id']}/payments",
+        json={"amount": "700"},
+    )
+    assert partial_pay.status_code == 200, partial_pay.text
+    paid_customer, _paid_order, paid = _tracked(client, name="Gamma Paid", order_date="2026-11-10")
+    full = client.post(f"/api/v1/customers/{paid_customer['id']}/ledger/{paid['id']}/payments", json={"amount": "2200"})
+    assert full.status_code == 200, full.text
+
+    report = client.get("/api/v1/customers/pending-ledgers")
+    assert report.status_code == 200, report.text
+    body = report.json()
+    ids = [item["id"] for item in body["items"]]
+    assert unpaid["id"] in ids
+    assert partial["id"] in ids
+    assert paid["id"] not in ids
+    assert body["remaining_total"] == "3700.00"
+    assert body["amount_paid_total"] == "700.00"
+    assert body["order_amount_total"] == "4400.00"
+    assert sum(Decimal(item["remaining_balance"]) for item in body["items"]) == Decimal(body["remaining_total"])
+    assert [item["customer_name"] for item in body["items"]] == ["Alpha Cement", "Beta Builders"]
+
+    by_name = client.get("/api/v1/customers/pending-ledgers", params={"q": "Alpha"})
+    assert [item["customer_id"] for item in by_name.json()["items"]] == [unpaid_customer["id"]]
+    by_date = client.get("/api/v1/customers/pending-ledgers", params={"date_from": "2026-11-14", "date_to": "2026-11-16"})
+    assert [item["id"] for item in by_date.json()["items"]] == [partial["id"]]
+    assert by_date.json()["remaining_total"] == "1500.00"
+    unpaid_only = client.get("/api/v1/customers/pending-ledgers", params={"status": "unpaid"})
+    assert [item["id"] for item in unpaid_only.json()["items"]] == [unpaid["id"]]

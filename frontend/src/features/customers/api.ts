@@ -35,6 +35,21 @@ export type CustomerLedger = {
   updated_at: string
 }
 
+export type PendingLedger = CustomerLedger & {
+  customer_name: string
+  customer_phone: string | null
+}
+
+export type PendingLedgerPage = {
+  items: PendingLedger[]
+  total: number
+  page: number
+  page_size: number
+  order_amount_total: string
+  amount_paid_total: string
+  remaining_total: string
+}
+
 export type CustomerLedgerList = {
   items: CustomerLedger[]
   outstanding_balance: string
@@ -65,6 +80,10 @@ function query(params: Record<string, string | undefined>) {
   }
   const text = search.toString()
   return text ? `?${text}` : ""
+}
+
+export function listPendingLedgers(params: Record<string, string | undefined>) {
+  return api<PendingLedgerPage>(`/api/v1/customers/pending-ledgers${query(params)}`)
 }
 
 export function listCustomers(params: Record<string, string | undefined>) {
