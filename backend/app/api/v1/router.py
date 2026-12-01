@@ -8,6 +8,7 @@ from app.api.v1.ai.create_order_api import router as create_order_router
 from app.api.v1.ai.product_ingestion import router as ai_router
 from app.api.v1.customer import router as customer_router
 from app.api.v1.order import router as order_router
+from app.api.v1.reports import router as reports_router
 
 router = APIRouter()
 router.include_router(units.router)
@@ -17,6 +18,7 @@ router.include_router(products.router)
 router.include_router(inventory.router)
 router.include_router(order_router)
 router.include_router(customer_router)
+router.include_router(reports_router)
 router.include_router(ai_router)
 router.include_router(create_order_router)
 

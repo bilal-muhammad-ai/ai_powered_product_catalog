@@ -23,6 +23,7 @@ import { UnitsPage } from "../features/units/UnitsPage"
 import { CustomerDetailsPage } from "../features/customers/pages/CustomerDetailsPage"
 import { CustomersPage } from "../features/customers/pages/CustomersPage"
 import { PendingLedgersPage } from "../features/customers/pages/PendingLedgersPage"
+import { GrossProfitPage } from "../features/reports/pages/GrossProfitPage"
 
 export function AppRouter() {
   return (
@@ -53,6 +54,7 @@ export function AppRouter() {
         <Route path="/customers" element={<CustomersPage />} />
         <Route path="/customers/pending" element={<PendingLedgersPage />} />
         <Route path="/customers/:customerId" element={<CustomerDetailsPage />} />
+        <Route path="/reports/gross-profit" element={<GrossProfitPage />} />
       </Routes>
     </AppShell>
   )
