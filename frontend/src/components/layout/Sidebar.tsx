@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react"
-import { ClipboardList, LayoutDashboard, Package, Ruler, Tags, Users, Warehouse, X } from "lucide-react"
+import { ClipboardList, LayoutDashboard, Package, Ruler, ScrollText, Tags, Users, Warehouse, X } from "lucide-react"
 import { NavLink } from "react-router-dom"
 
 const links: { to: string; label: string; icon: LucideIcon; end?: boolean }[] = [
@@ -9,7 +9,8 @@ const links: { to: string; label: string; icon: LucideIcon; end?: boolean }[] = 
   { to: "/units", label: "Units", icon: Ruler },
   { to: "/inventory", label: "Inventory", icon: Warehouse },
   { to: "/orders", label: "Orders", icon: ClipboardList },
-  { to: "/customers", label: "Customers", icon: Users },
+  { to: "/customers", label: "Customers", icon: Users, end: true },
+  { to: "/customers/pending", label: "Pending ledgers", icon: ScrollText },
 ]
 
 export function Sidebar({

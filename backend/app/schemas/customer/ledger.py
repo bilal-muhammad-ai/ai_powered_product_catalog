@@ -31,6 +31,21 @@ class CustomerLedgerOut(BaseModel):
     updated_at: datetime
 
 
+class PendingLedgerOut(CustomerLedgerOut):
+    customer_name: str
+    customer_phone: str | None
+
+
+class PendingLedgerPage(BaseModel):
+    items: list[PendingLedgerOut]
+    total: int
+    page: int
+    page_size: int
+    order_amount_total: Decimal
+    amount_paid_total: Decimal
+    remaining_total: Decimal
+
+
 class CustomerLedgerList(BaseModel):
     items: list[CustomerLedgerOut]
     outstanding_balance: Decimal

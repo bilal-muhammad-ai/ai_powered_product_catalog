@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import uuid
+from datetime import date
 from decimal import Decimal
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import CatalogueError
@@ -14,7 +15,7 @@ from app.models.customer.enums import LedgerStatus
 from app.models.customer.ledger import CustomerLedger
 from app.models.order.enums import OrderStatus
 from app.models.order.order import Order
-from app.schemas.customer.ledger import AvailableOrderOut, CustomerLedgerList, CustomerLedgerOut
+from app.schemas.customer.ledger import AvailableOrderOut, CustomerLedgerList, CustomerLedgerOut, PendingLedgerOut, PendingLedgerPage
 from app.services.order.calculation import q_money
 
 ELIGIBLE_STATUSES = (OrderStatus.confirmed, OrderStatus.completed)
@@ -77,6 +78,74 @@ def _apply_payment(ledger: CustomerLedger, amount: Decimal) -> None:
     ledger.amount_paid = q_money(ledger.amount_paid + payment)
     ledger.remaining_balance = q_money(ledger.order_amount - ledger.amount_paid)
     ledger.status = ledger_status(ledger.amount_paid, ledger.remaining_balance)
+
+
+def _like(value: str) -> str:
+    escaped = value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return f"%{escaped}%"
+
+
+def _pending_statement(q: str | None, date_from: date | None, date_to: date | None, status: LedgerStatus | None):
+    if date_from is not None and date_to is not None and date_from > date_to:
+        raise CatalogueError("The start date must be on or before the end date", 422)
+    if status == LedgerStatus.paid:
+        raise CatalogueError("Paid ledgers are not pending", 422)
+    stmt = (
+        select(CustomerLedger, Customer, Order)
+        .join(Customer, CustomerLedger.customer_id == Customer.id)
+        .join(Order, CustomerLedger.order_id == Order.id)
+        .where(CustomerLedger.remaining_balance > 0)
+    )
+    if status is not None:
+        stmt = stmt.where(CustomerLedger.status == status)
+    if date_from is not None:
+        stmt = stmt.where(Order.order_date >= date_from)
+    if date_to is not None:
+        stmt = stmt.where(Order.order_date <= date_to)
+    if q and q.strip():
+        pattern = _like(q.strip())
+        stmt = stmt.where(or_(Customer.name.ilike(pattern, escape="\\"), Customer.phone.ilike(pattern, escape="\\")))
+    return stmt
+
+
+def list_pending_ledgers(
+    db: Session,
+    *,
+    q: str | None,
+    date_from: date | None,
+    date_to: date | None,
+    status: LedgerStatus | None,
+    page: int,
+    page_size: int,
+) -> PendingLedgerPage:
+    stmt = _pending_statement(q, date_from, date_to, status)
+    filtered = stmt.order_by(None).subquery()
+    total = db.scalar(select(func.count()).select_from(filtered)) or 0
+    order_amount_total = q_money(Decimal(db.scalar(select(func.coalesce(func.sum(filtered.c.order_amount), 0))) or 0))
+    amount_paid_total = q_money(Decimal(db.scalar(select(func.coalesce(func.sum(filtered.c.amount_paid), 0))) or 0))
+    remaining_total = q_money(Decimal(db.scalar(select(func.coalesce(func.sum(filtered.c.remaining_balance), 0))) or 0))
+    rows = db.execute(
+        stmt.order_by(Order.order_date.asc(), Customer.name.asc(), CustomerLedger.id.asc())
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+    ).all()
+    items = [
+        PendingLedgerOut(
+            **_to_out(ledger, order).model_dump(),
+            customer_name=customer.name,
+            customer_phone=customer.phone,
+        )
+        for ledger, customer, order in rows
+    ]
+    return PendingLedgerPage(
+        items=items,
+        total=total,
+        page=page,
+        page_size=page_size,
+        order_amount_total=order_amount_total,
+        amount_paid_total=amount_paid_total,
+        remaining_total=remaining_total,
+    )
 
 
 def list_ledger(db: Session, customer_id: uuid.UUID) -> CustomerLedgerList:
