@@ -56,7 +56,19 @@ export function DataGrid<T extends { id: string }>({
     <>
       <div className="grid gap-3 md:hidden">
         {rows.map((row) => (
-          <article key={row.id} className="rounded-xl border border-line bg-white p-4 shadow-card">
+          <article
+            key={row.id}
+            className={`rounded-xl border border-line bg-white p-4 shadow-card ${onRow ? "cursor-pointer" : ""}`}
+            onClick={
+              onRow
+                ? (event) => {
+                    const target = event.target
+                    if (target instanceof Element && target.closest("a, button")) return
+                    onRow(row)
+                  }
+                : undefined
+            }
+          >
             <dl className="grid grid-cols-2 gap-x-3 gap-y-3">
               {facts.map((column) => (
                 <div key={column.key} className={column.key === facts[0]?.key ? "col-span-2" : ""}>
