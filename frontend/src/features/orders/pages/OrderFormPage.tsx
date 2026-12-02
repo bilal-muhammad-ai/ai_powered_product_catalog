@@ -66,6 +66,7 @@ export function OrderFormPage() {
       navigate(`/orders/${posted.id}`)
     } catch (reason) {
       const message = reason instanceof Error ? reason.message : "Could not confirm the order"
+      if (orderId) throw reason instanceof Error ? reason : new Error(message)
       navigate(`/orders/${saved.id}/edit`, { replace: true, state: { error: message } })
     }
   }

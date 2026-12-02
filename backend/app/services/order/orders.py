@@ -326,6 +326,8 @@ def complete_order(db: Session, order_id: uuid.UUID) -> Order:
     order = _lock(db, order_id)
     if order.status != OrderStatus.confirmed:
         raise CatalogueError("Only a confirmed order can be completed", 409)
+    if order.ledger is not None and order.ledger.remaining_balance > 0:
+        raise CatalogueError("This order stays open until the ledger is paid.", 409)
     order.status = OrderStatus.completed
     order.completed_at = _now()
     db.flush()

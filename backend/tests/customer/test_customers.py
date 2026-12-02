@@ -232,6 +232,7 @@ def test_ledger_opens_partially_paid(client):
     assert body["remaining_balance"] == "1500.00"
     assert body["status"] == "partially_paid"
     assert client.get(f"/api/v1/customers/{customer['id']}").json()["outstanding_balance"] == "1500.00"
+    assert client.get(f"/api/v1/orders/{order['id']}").json()["status"] == "CONFIRMED"
     other = _confirm(client, _order(client, product["id"], bag["id"], price="500", quantity="1", order_date="2026-11-20")["id"])
     _assign(client, other["id"], customer["id"])
     too_much = client.post(
@@ -239,6 +240,21 @@ def test_ledger_opens_partially_paid(client):
         json={"order_id": other["id"], "amount_paid": "3000"},
     )
     assert too_much.status_code == 422
+
+
+def test_fully_paid_ledger_entry_completes_the_order(client):
+    bag, product = _sellable(client)
+    order = _confirm(client, _order(client, product["id"], bag["id"], price="1100", quantity="2")["id"])
+    customer = _customer(client, "Paid Opening")
+    _assign(client, order["id"], customer["id"])
+    created = client.post(
+        f"/api/v1/customers/{customer['id']}/ledger/orders",
+        json={"order_id": order["id"], "amount_paid": "2200"},
+    )
+    assert created.status_code == 201, created.text
+    assert created.json()["remaining_balance"] == "0.00"
+    assert created.json()["status"] == "paid"
+    assert client.get(f"/api/v1/orders/{order['id']}").json()["status"] == "COMPLETED"
 
 
 def test_prevent_duplicate_ledger(client):
@@ -260,7 +276,7 @@ def test_prevent_ledger_for_another_customers_order(client):
 
 
 def test_full_payment(client):
-    customer, _order, ledger = _tracked(client)
+    customer, order, ledger = _tracked(client)
     paid = client.post(f"/api/v1/customers/{customer['id']}/ledger/{ledger['id']}/payments", json={"amount": "2200.00"})
     assert paid.status_code == 200, paid.text
     body = paid.json()
@@ -268,10 +284,11 @@ def test_full_payment(client):
     assert body["remaining_balance"] == "0.00"
     assert body["status"] == "paid"
     assert client.get(f"/api/v1/customers/{customer['id']}").json()["outstanding_balance"] == "0.00"
+    assert client.get(f"/api/v1/orders/{order['id']}").json()["status"] == "COMPLETED"
 
 
 def test_partial_payment(client):
-    customer, _order, ledger = _tracked(client)
+    customer, order, ledger = _tracked(client)
     paid = client.post(f"/api/v1/customers/{customer['id']}/ledger/{ledger['id']}/payments", json={"amount": "200.00"})
     assert paid.status_code == 200, paid.text
     body = paid.json()
@@ -279,6 +296,7 @@ def test_partial_payment(client):
     assert body["remaining_balance"] == "2000.00"
     assert body["status"] == "partially_paid"
     assert client.get(f"/api/v1/customers/{customer['id']}").json()["outstanding_balance"] == "2000.00"
+    assert client.get(f"/api/v1/orders/{order['id']}").json()["status"] == "CONFIRMED"
 
 
 def test_multiple_payments_against_same_order(client):
@@ -323,6 +341,9 @@ def test_fifo_account_payment(client):
         ("2026-11-02", "5000.00", "10000.00", "partially_paid"),
         ("2026-11-03", "0.00", "10000.00", "unpaid"),
     ]
+    assert client.get(f"/api/v1/orders/{rows[0]['order_id']}").json()["status"] == "COMPLETED"
+    assert client.get(f"/api/v1/orders/{rows[1]['order_id']}").json()["status"] == "CONFIRMED"
+    assert client.get(f"/api/v1/orders/{rows[2]['order_id']}").json()["status"] == "CONFIRMED"
     assert ledgers[0]["order_amount"] == "15000.00"
 
 
@@ -374,6 +395,7 @@ def test_cancel_with_outstanding_balance(client):
     cancelled = client.post(f"/api/v1/orders/{order['id']}/cancel")
     assert cancelled.status_code == 200, cancelled.text
     assert cancelled.json()["status"] == "CANCELLED"
+    assert cancelled.json()["completed_at"] is None
     books = client.get(f"/api/v1/customers/{customer['id']}/ledger").json()
     assert len(books["items"]) == 1
     row = books["items"][0]

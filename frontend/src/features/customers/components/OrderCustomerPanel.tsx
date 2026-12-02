@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react"
 import { Link } from "react-router-dom"
 import { Button, Card, LoadingState, Modal, SearchInput } from "../../../components/ui"
-import { assignOrderCustomer, getOrder, type Order } from "../../orders/api"
+import { assignOrderCustomer, type Order } from "../../orders/api"
 import { formatPkr } from "../../orders/logic"
 import { addOrderToLedger, createCustomer, listCustomers, type Customer } from "../api"
 import { CustomerForm } from "./CustomerForm"
@@ -75,9 +75,8 @@ export function OrderCustomerPanel({ order, onAssigned }: { order: Order; onAssi
     setError(null)
     try {
       await addOrderToLedger(order.customer.id, order.id, paid)
-      onAssigned(await getOrder(order.id))
-      setLedgerOpen(false)
-      setNotice("Order added to the customer ledger.")
+      window.location.reload()
+      return
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Could not add the order to the ledger")
     } finally {

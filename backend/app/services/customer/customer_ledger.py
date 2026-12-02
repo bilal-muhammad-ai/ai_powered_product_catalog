@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import date
+from datetime import date, datetime, timezone
 from decimal import Decimal
 
 from sqlalchemy import func, or_, select
@@ -41,6 +41,16 @@ def _lock_order(db: Session, order_id: uuid.UUID) -> Order:
     if order is None:
         raise CatalogueError("Order not found", 404)
     return order
+
+
+def _complete_when_paid(db: Session, ledger: CustomerLedger) -> None:
+    if ledger.remaining_balance != 0:
+        return
+    order = _lock_order(db, ledger.order_id)
+    if order.status != OrderStatus.confirmed:
+        return
+    order.status = OrderStatus.completed
+    order.completed_at = datetime.now(timezone.utc)
 
 
 def _refresh_outstanding(db: Session, customer: Customer) -> None:
@@ -229,6 +239,8 @@ def add_order_to_ledger(
     db.add(ledger)
     db.flush()
     _refresh_outstanding(db, customer)
+    _complete_when_paid(db, ledger)
+    db.flush()
     return _to_out(ledger, order)
 
 
@@ -247,6 +259,8 @@ def receive_ledger_payment(db: Session, customer_id: uuid.UUID, ledger_id: uuid.
     _apply_payment(ledger, amount)
     db.flush()
     _refresh_outstanding(db, customer)
+    _complete_when_paid(db, ledger)
+    db.flush()
     return _to_out(ledger, order)
 
 
@@ -274,6 +288,7 @@ def receive_account_payment(db: Session, customer_id: uuid.UUID, amount: Decimal
             break
         share = ledger.remaining_balance if left >= ledger.remaining_balance else left
         _apply_payment(ledger, share)
+        _complete_when_paid(db, ledger)
         left = q_money(left - share)
     if left != 0:
         raise CatalogueError("Payment could not be allocated", 409)
