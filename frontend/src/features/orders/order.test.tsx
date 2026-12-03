@@ -101,6 +101,21 @@ describe("order screens", () => {
     expect(body.items[0].unit_price).toBe("1100.00")
   })
 
+  it("shows a stock error on the product row and above the buttons", async () => {
+    const message = "Maple Leaf Cement is not available in inventory. On hand is 0.0000 bag, this order needs 1.0000 bag."
+    const onSubmit = vi.fn().mockRejectedValue(new Error(message))
+    render(<OrderEditor onSubmit={onSubmit} onCancel={() => undefined} />)
+    fireEvent.change(screen.getByPlaceholderText("Cement, rod, SKU"), { target: { value: "maple" } })
+    fireEvent.click(await screen.findByRole("button", { name: /maple leaf cement/i }))
+    fireEvent.click(screen.getByRole("button", { name: /save draft/i }))
+    await waitFor(() => expect(screen.getAllByText(message).length).toBe(1))
+    const quantity = screen.getByLabelText("Quantity for Maple Leaf Cement")
+    expect(quantity.className).toMatch(/border-red-600/)
+    expect(quantity.closest("tr")?.className).toMatch(/bg-red-50/)
+    fireEvent.change(quantity, { target: { value: "2" } })
+    expect(screen.queryByText(message)).toBeNull()
+  })
+
   it("switches to the quantity unit price without changing quantity", async () => {
     vi.stubGlobal(
       "fetch",
@@ -120,6 +135,17 @@ describe("order screens", () => {
     expect(screen.getAllByText(/50\.00/).length).toBeGreaterThan(0)
     const unit = screen.getByLabelText("Unit for Soil Pipe") as HTMLSelectElement
     expect(Array.from(unit.options).map((option) => option.textContent)).toEqual(["pc", "ft"])
+  })
+
+  it("collapses and expands assisted entry without clearing the description", () => {
+    render(<OrderEditor assist onSubmit={vi.fn()} onCancel={() => undefined} />)
+    expect(screen.queryByPlaceholderText(/2 bags of DG cement/i)).toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: "Expand assisted entry" }))
+    fireEvent.change(screen.getByPlaceholderText(/2 bags of DG cement/i), { target: { value: "2 bags of cement" } })
+    fireEvent.click(screen.getByRole("button", { name: "Collapse assisted entry" }))
+    expect(screen.queryByPlaceholderText(/2 bags of DG cement/i)).toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: "Expand assisted entry" }))
+    expect((screen.getByPlaceholderText(/2 bags of DG cement/i) as HTMLTextAreaElement).value).toBe("2 bags of cement")
   })
 
   it("resolves an AI order one choice at a time and keeps manual products", async () => {
@@ -188,6 +214,7 @@ describe("order screens", () => {
     )
     const onSubmit = vi.fn()
     render(<OrderEditor assist onSubmit={onSubmit} onCancel={() => undefined} />)
+    fireEvent.click(screen.getByRole("button", { name: "Expand assisted entry" }))
 
     fireEvent.change(screen.getByPlaceholderText(/2 bags of DG cement/i), {
       target: { value: "I need 2 bags of DG cement, 10 paintbrushes, and one toilet seat." },

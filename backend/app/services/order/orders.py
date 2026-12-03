@@ -216,6 +216,7 @@ def to_order_out(order: Order) -> OrderOut:
 
 def create_order(db: Session, data: OrderWrite) -> Order:
     items = [_build_item(db, line) for line in data.items]
+    order_inventory.ensure_order_stock(db, items)
     order = Order(
         order_number=next_order_number(db, data.order_date),
         status=OrderStatus.draft,
@@ -240,6 +241,7 @@ def update_order(db: Session, order_id: uuid.UUID, data: OrderWrite) -> Order:
     if order.status != OrderStatus.draft:
         raise CatalogueError("Only a draft order can be edited", 409)
     items = [_build_item(db, line) for line in data.items]
+    order_inventory.ensure_order_stock(db, items)
     order.order_date = data.order_date
     order.notes = data.notes
     order.discount_type = data.discount_type
@@ -255,6 +257,7 @@ def add_item(db: Session, order_id: uuid.UUID, data: OrderItemIn) -> Order:
     if order.status != OrderStatus.draft:
         raise CatalogueError("Only a draft order can be edited", 409)
     order.items.append(_build_item(db, data))
+    order_inventory.ensure_order_stock(db, order.items)
     _apply_totals(order)
     db.flush()
     return _load(db, order.id)
@@ -277,6 +280,7 @@ def update_item(db: Session, order_id: uuid.UUID, item_id: uuid.UUID, data: Orde
     current.unit_price = built.unit_price
     current.discount_type = built.discount_type
     current.discount_value = built.discount_value
+    order_inventory.ensure_order_stock(db, order.items)
     _apply_totals(order)
     db.flush()
     return _load(db, order.id)
@@ -326,6 +330,8 @@ def complete_order(db: Session, order_id: uuid.UUID) -> Order:
     order = _lock(db, order_id)
     if order.status != OrderStatus.confirmed:
         raise CatalogueError("Only a confirmed order can be completed", 409)
+    if order.ledger is not None and order.ledger.remaining_balance > 0:
+        raise CatalogueError("This order stays open until the ledger is paid.", 409)
     order.status = OrderStatus.completed
     order.completed_at = _now()
     db.flush()

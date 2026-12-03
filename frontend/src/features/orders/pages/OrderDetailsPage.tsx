@@ -84,7 +84,7 @@ export function OrderDetailsPage() {
                   Delete
                 </button>
               ) : null}
-              {order.status === "CONFIRMED" ? (
+              {order.status === "CONFIRMED" && (!order.customer || !order.ledger) ? (
                 <button className="btn" type="button" onClick={() => void complete()}>
                   Complete
                 </button>

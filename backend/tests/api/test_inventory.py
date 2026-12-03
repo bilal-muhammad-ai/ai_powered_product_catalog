@@ -205,7 +205,7 @@ def test_insufficient_stock_duplicate_post_and_reversal(client):
     assert again.status_code == 422
     short = _move(client, "/api/v1/inventory/issues", product["id"], bag["id"], "11", reason="Internal usage")
     assert short.status_code == 422
-    assert "Insufficient stock" in short.json()["detail"]
+    assert "not available in inventory" in short.json()["detail"]
     draft = _move(
         client,
         "/api/v1/inventory/issues",

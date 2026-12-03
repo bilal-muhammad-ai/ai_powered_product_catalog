@@ -105,7 +105,7 @@ def test_concurrent_issues_cannot_oversell(engine):
         assert balance is not None
         assert balance.quantity_on_hand == Decimal("2.0000")
         assert len(errors) == 1
-        assert "Insufficient stock" in errors[0]
+        assert "not available in inventory" in errors[0]
     finally:
         txn_ids = list(
             check.scalars(

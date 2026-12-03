@@ -66,6 +66,7 @@ export function OrderFormPage() {
       navigate(`/orders/${posted.id}`)
     } catch (reason) {
       const message = reason instanceof Error ? reason.message : "Could not confirm the order"
+      if (orderId) throw reason instanceof Error ? reason : new Error(message)
       navigate(`/orders/${saved.id}/edit`, { replace: true, state: { error: message } })
     }
   }
@@ -76,7 +77,6 @@ export function OrderFormPage() {
         title={orderId ? "Edit draft order" : "Create order"}
         lede="Add products, set prices and discounts, then save a draft or confirm the order."
       />
-      <ErrorNote message={error} />
       {lines ? (
         <OrderEditor
           initialLines={lines}
@@ -85,11 +85,15 @@ export function OrderFormPage() {
           initialDiscountType={discountType}
           initialDiscountValue={discountValue}
           assist={!orderId}
+          serverError={error}
           onSubmit={save}
           onCancel={() => navigate("/orders")}
         />
       ) : (
-        <LoadingState label="Loading order…" />
+        <>
+          <ErrorNote message={error} />
+          <LoadingState label="Loading order…" />
+        </>
       )}
     </div>
   )

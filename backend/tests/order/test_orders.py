@@ -91,6 +91,7 @@ def test_orders_are_open_without_credentials(client):
 def test_draft_totals_edit_and_snapshots(client):
     bag = _unit(client, "Bag", f"bag-{uuid.uuid4().hex[:6]}", "packaging")
     product = _product(client, bag["id"], "Maple Leaf 50kg", f"CEM-{uuid.uuid4().hex[:6]}", selling_price="1100")
+    _stock(client, product["id"], bag["id"], "10", "100")
     created = _order(
         client,
         product["id"],
@@ -152,7 +153,7 @@ def test_draft_totals_edit_and_snapshots(client):
     assert stored["items"][0]["product_name_snapshot"] == "Maple Leaf 50kg"
     assert stored["items"][0]["unit_price"] == "1000.00"
     stock = client.get(f"/api/v1/inventory/{product['id']}").json()
-    assert Decimal(stock["quantity_on_hand"]) == Decimal("0")
+    assert Decimal(stock["quantity_on_hand"]) == Decimal("10")
 
 
 def test_confirm_issues_stock_and_cancel_reverses_it(client):
@@ -265,7 +266,7 @@ def test_confirm_converts_units_and_rejects_invalid_lines(client, db):
     assert over_discount.status_code == 422
 
 
-def test_insufficient_stock_leaves_the_draft(client):
+def test_insufficient_stock_rejects_the_draft(client):
     bag = _unit(client, "Bag", f"bag-{uuid.uuid4().hex[:6]}", "packaging")
     product = _product(client, bag["id"], "Sand", f"SAND-{uuid.uuid4().hex[:6]}")
     _stock(client, product["id"], bag["id"], "2", "50")
@@ -284,17 +285,53 @@ def test_insufficient_stock_leaves_the_draft(client):
             }
         ],
     )
-    order_id = created.json()["id"]
-    refused = client.post(f"/api/v1/orders/{order_id}/confirm")
-    assert refused.status_code == 422
-    assert client.get(f"/api/v1/orders/{order_id}").json()["status"] == "DRAFT"
+    assert created.status_code == 422
+    assert "Sand is not available in inventory" in created.json()["detail"]
+    assert "On hand is 2.0000" in created.json()["detail"]
+    assert "this order needs 5.0000" in created.json()["detail"]
+    assert client.get("/api/v1/orders").json()["total"] == 0
     assert client.get(f"/api/v1/inventory/{product['id']}").json()["quantity_on_hand"] == "2.0000"
+
+
+def test_draft_within_stock_keeps_the_balance_and_rejects_a_larger_edit(client):
+    bag = _unit(client, "Bag", f"bag-{uuid.uuid4().hex[:6]}", "packaging")
+    product = _product(client, bag["id"], "Sand", f"SAND-{uuid.uuid4().hex[:6]}")
+    _stock(client, product["id"], bag["id"], "4", "50")
+    created = _order(client, product["id"], bag["id"])
+    assert created.status_code == 201, created.text
+    order_id = created.json()["id"]
+    assert client.get(f"/api/v1/inventory/{product['id']}").json()["quantity_on_hand"] == "4.0000"
+    refused = client.put(
+        f"/api/v1/orders/{order_id}",
+        json={
+            "order_date": "2026-11-19",
+            "discount_type": "AMOUNT",
+            "discount_value": "0",
+            "items": [
+                {
+                    "product_id": product["id"],
+                    "unit_id": bag["id"],
+                    "quantity": "5",
+                    "unit_price": "1100",
+                    "discount_type": "AMOUNT",
+                    "discount_value": "0",
+                }
+            ],
+        },
+    )
+    assert refused.status_code == 422
+    assert "Sand is not available in inventory" in refused.json()["detail"]
+    stored = client.get(f"/api/v1/orders/{order_id}").json()
+    assert stored["items"][0]["quantity"] == "2.0000"
+    assert client.get(f"/api/v1/inventory/{product['id']}").json()["quantity_on_hand"] == "4.0000"
 
 
 def test_delete_draft_add_and_remove_items_and_filters(client):
     bag = _unit(client, "Bag", f"bag-{uuid.uuid4().hex[:6]}", "packaging")
     first = _product(client, bag["id"], "Cement", f"CEM-{uuid.uuid4().hex[:6]}")
     second = _product(client, bag["id"], "Sand", f"SAND-{uuid.uuid4().hex[:6]}")
+    _stock(client, first["id"], bag["id"], "20", "100")
+    _stock(client, second["id"], bag["id"], "20", "50")
     created = _order(client, first["id"], bag["id"])
     order_id = created.json()["id"]
     added = client.post(
@@ -431,9 +468,8 @@ def test_quantity_unit_price_and_stock_conversion(client):
             },
         ],
     )
-    assert short.status_code == 201, short.text
-    refused = client.post(f"/api/v1/orders/{short.json()['id']}/confirm")
-    assert refused.status_code == 422
+    assert short.status_code == 422
+    assert "not available in inventory" in short.json()["detail"]
     assert client.get(f"/api/v1/inventory/{pipe['id']}").json()["quantity_on_hand"] == "7.6500"
 
     cancelled = client.post(f"/api/v1/orders/{body['id']}/cancel")
@@ -452,6 +488,7 @@ def test_quantity_unit_price_and_stock_conversion(client):
         selling_price="80",
         quantity_unit_price="5",
     )
+    _stock(client, box["id"], box_unit["id"], "5", "10")
     packed = _order(
         client,
         box["id"],
@@ -485,3 +522,39 @@ def test_complete_is_terminal_for_stock(client):
     assert client.post(f"/api/v1/orders/{order_id}/cancel").status_code == 409
     assert client.delete(f"/api/v1/orders/{order_id}").status_code == 409
     assert client.get(f"/api/v1/inventory/{product['id']}").json()["quantity_on_hand"] == "3.0000"
+
+
+def test_complete_with_a_customer_and_no_ledger(client):
+    bag = _unit(client, "Bag", f"bag-{uuid.uuid4().hex[:6]}", "packaging")
+    product = _product(client, bag["id"], "Cement", f"CEM-{uuid.uuid4().hex[:6]}")
+    _stock(client, product["id"], bag["id"], "5", "20")
+    created = _order(client, product["id"], bag["id"])
+    order_id = created.json()["id"]
+    assert client.post(f"/api/v1/orders/{order_id}/confirm").status_code == 200
+    customer = client.post("/api/v1/customers", json={"name": "Walk-in Yard"})
+    assert customer.status_code == 201, customer.text
+    assigned = client.post(f"/api/v1/orders/{order_id}/customer", json={"customer_id": customer.json()["id"]})
+    assert assigned.status_code == 200, assigned.text
+    completed = client.post(f"/api/v1/orders/{order_id}/complete")
+    assert completed.status_code == 200, completed.text
+    assert completed.json()["status"] == "COMPLETED"
+    assert completed.json()["ledger"] is None
+
+
+def test_complete_refused_while_the_ledger_is_unpaid(client):
+    bag = _unit(client, "Bag", f"bag-{uuid.uuid4().hex[:6]}", "packaging")
+    product = _product(client, bag["id"], "Cement", f"CEM-{uuid.uuid4().hex[:6]}")
+    _stock(client, product["id"], bag["id"], "5", "20")
+    created = _order(client, product["id"], bag["id"])
+    order_id = created.json()["id"]
+    assert client.post(f"/api/v1/orders/{order_id}/confirm").status_code == 200
+    customer = client.post("/api/v1/customers", json={"name": "Credit Yard"})
+    assert customer.status_code == 201, customer.text
+    customer_id = customer.json()["id"]
+    assert client.post(f"/api/v1/orders/{order_id}/customer", json={"customer_id": customer_id}).status_code == 200
+    ledger = client.post(f"/api/v1/customers/{customer_id}/ledger/orders", json={"order_id": order_id})
+    assert ledger.status_code == 201, ledger.text
+    refused = client.post(f"/api/v1/orders/{order_id}/complete")
+    assert refused.status_code == 409
+    assert refused.json()["detail"] == "This order stays open until the ledger is paid."
+    assert client.get(f"/api/v1/orders/{order_id}").json()["status"] == "CONFIRMED"

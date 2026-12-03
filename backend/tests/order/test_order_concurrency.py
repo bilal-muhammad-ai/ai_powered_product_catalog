@@ -92,7 +92,7 @@ def test_concurrent_order_confirms_cannot_oversell(engine):
         assert balance is not None
         assert balance.quantity_on_hand == Decimal("2.0000")
         assert len(errors) == 1
-        assert "Insufficient stock" in errors[0]
+        assert "not available in inventory" in errors[0]
         check.execute(delete(OrderItem).where(OrderItem.product_id == product_id))
         check.execute(delete(Order).where(Order.id.in_(order_ids)))
         txn_ids = list(check.scalars(select(InventoryTransactionItem.transaction_id).where(InventoryTransactionItem.product_id == product_id)))

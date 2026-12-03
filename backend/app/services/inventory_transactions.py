@@ -316,12 +316,20 @@ def post_transaction(db: Session, transaction_id: uuid.UUID) -> InventoryTransac
     if loaded.transaction_type == InventoryTransactionType.stock_issue:
         needed: dict[uuid.UUID, Decimal] = defaultdict(lambda: Decimal("0"))
         names: dict[uuid.UUID, str] = {}
+        units: dict[uuid.UUID, str] = {}
         for item, product in staged:
             needed[product.id] += to_selling_quantity(db, product, item.unit_id, item.quantity)
             names[product.id] = product.name
+            units[product.id] = product.selling_unit.symbol
         for product_id, quantity in needed.items():
-            if balances[product_id].quantity_on_hand < quantity:
-                raise CatalogueError(f"Insufficient stock for {names[product_id]}", 422)
+            available = balances[product_id].quantity_on_hand
+            if available < quantity:
+                symbol = units[product_id]
+                raise CatalogueError(
+                    f"{names[product_id]} is not available in inventory. "
+                    f"On hand is {q_qty(available)} {symbol}, this order needs {q_qty(quantity)} {symbol}.",
+                    422,
+                )
     for item, product in staged:
         _ensure_available(loaded.transaction_type, product, balances[item.product_id])
     for item, product in staged:

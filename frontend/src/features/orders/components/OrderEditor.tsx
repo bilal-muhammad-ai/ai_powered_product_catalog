@@ -1,5 +1,5 @@
 import { Trash2 } from "lucide-react"
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { Button, Card, Field } from "../../../components/ui"
 import { lineKey } from "../ai-order"
 import type { AiProductMatch, DiscountType, OrderBody, OrderCatalogHit } from "../api"
@@ -43,6 +43,10 @@ function priceForUnit(line: EditorLine, unitId: string) {
   return line.sellingPrice
 }
 
+function stockMessageFor(name: string, message: string | null) {
+  return Boolean(message?.startsWith(`${name} is not available`))
+}
+
 export function OrderEditor({
   initialLines = [],
   initialDate,
@@ -50,6 +54,7 @@ export function OrderEditor({
   initialDiscountType = "AMOUNT",
   initialDiscountValue = "0",
   assist = false,
+  serverError = null,
   onSubmit,
   onCancel,
 }: {
@@ -59,6 +64,7 @@ export function OrderEditor({
   initialDiscountType?: DiscountType
   initialDiscountValue?: string
   assist?: boolean
+  serverError?: string | null
   onSubmit: (body: OrderBody, confirm: boolean) => Promise<void>
   onCancel: () => void
 }) {
@@ -67,10 +73,20 @@ export function OrderEditor({
   const [notes, setNotes] = useState(initialNotes)
   const [discountType, setDiscountType] = useState<DiscountType>(initialDiscountType)
   const [discountValue, setDiscountValue] = useState(initialDiscountValue)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(serverError)
   const [saving, setSaving] = useState(false)
   const [choicePending, setChoicePending] = useState(false)
   const [excluded, setExcluded] = useState<string[]>([])
+
+  useEffect(() => {
+    if (serverError) setError(serverError)
+  }, [serverError])
+
+  useEffect(() => {
+    if (!error || !lines.some((line) => stockMessageFor(line.name, error))) return
+    const row = document.querySelector("[data-stock-error='true']")
+    if (row && typeof row.scrollIntoView === "function") row.scrollIntoView({ block: "center" })
+  }, [error, lines])
 
   const summary = useMemo(
     () =>
@@ -202,7 +218,6 @@ export function OrderEditor({
     >
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="min-w-0 space-y-5 xl:col-start-1 xl:row-start-1">
-          {error ? <p className="whitespace-pre-line rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p> : null}
           <Card className="grid gap-4 p-4 md:grid-cols-2">
             <Field label="Date">
               <input className="field" type="date" value={date} onChange={(event) => setDate(event.target.value)} />
@@ -250,21 +265,27 @@ export function OrderEditor({
                   ) : (
                     lines.map((line, index) => {
                       const amounts = summary.lines[index]
+                      const unavailable = stockMessageFor(line.name, error)
                       return (
-                        <tr key={line.key} className="border-t border-line">
+                        <tr
+                          key={line.key}
+                          data-stock-error={unavailable ? "true" : undefined}
+                          className={unavailable ? "border-t border-l-4 border-l-red-600 bg-red-50" : "border-t border-line"}
+                        >
                           <td className="px-4 py-3">
                             <div className="font-medium">{line.name}</div>
                             {line.sku ? <div className="text-xs text-stone-500">{line.sku}</div> : null}
                           </td>
                           <td className="px-4 py-3">
                             <input
-                              className="field w-24"
+                              className={`field w-24 ${unavailable ? "border-red-600" : ""}`}
                               aria-label={`Quantity for ${line.name}`}
                               inputMode="decimal"
                               value={line.quantity}
-                              onChange={(event) =>
+                              onChange={(event) => {
+                                if (unavailable) setError(null)
                                 setLines((current) => current.map((item) => (item.key === line.key ? { ...item, quantity: event.target.value } : item)))
-                              }
+                              }}
                             />
                           </td>
                           <td className="px-4 py-3">
@@ -274,6 +295,7 @@ export function OrderEditor({
                               value={line.unitId}
                               onChange={(event) => {
                                 const unitId = event.target.value
+                                if (unavailable) setError(null)
                                 setLines((current) =>
                                   current.map((item) =>
                                     item.key === line.key ? { ...item, unitId, unitPrice: priceForUnit(item, unitId) } : item,
@@ -335,7 +357,10 @@ export function OrderEditor({
                               type="button"
                               className="btn-danger h-9 w-9 px-0"
                               aria-label={`Remove ${line.name}`}
-                              onClick={() => setLines((current) => current.filter((item) => item.key !== line.key))}
+                              onClick={() => {
+                                if (unavailable) setError(null)
+                                setLines((current) => current.filter((item) => item.key !== line.key))
+                              }}
                             >
                               <Trash2 className="h-4 w-4" aria-hidden="true" />
                             </button>
@@ -356,6 +381,11 @@ export function OrderEditor({
           {excluded.length > 0 ? (
             <p className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950">
               Excluded from this order: {excluded.join(", ")}. These items are not in the catalogue.
+            </p>
+          ) : null}
+          {error ? (
+            <p role="alert" className="whitespace-pre-line rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
+              {error}
             </p>
           ) : null}
           <div className="flex flex-wrap gap-2">

@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.core.exceptions import CatalogueError
 from app.models.enums import InventoryTransactionType
+from app.models.inventory import StockBalance
 from app.models.order.enums import OrderStatus
 from app.models.order.order import Order
 from app.models.product import Product
@@ -29,6 +30,29 @@ def _lock(db: Session, order_id: uuid.UUID) -> Order:
     if order is None:
         raise CatalogueError("Order not found", 404)
     return order
+
+
+def ensure_order_stock(db: Session, items: list) -> None:
+    """Reject a draft whose lines need more than the selling-unit quantity on hand."""
+    needed: dict[uuid.UUID, Decimal] = defaultdict(lambda: Decimal("0"))
+    products: dict[uuid.UUID, Product] = {}
+    for item in items:
+        product = db.get(Product, item.product_id)
+        if product is None:
+            raise CatalogueError("Product not found", 404)
+        needed[product.id] += to_selling_quantity(db, product, item.unit_id, item.quantity)
+        products[product.id] = product
+    for product_id, quantity in needed.items():
+        balance = db.scalar(select(StockBalance).where(StockBalance.product_id == product_id))
+        available = Decimal("0") if balance is None else balance.quantity_on_hand
+        if available < quantity:
+            product = products[product_id]
+            symbol = product.selling_unit.symbol
+            raise CatalogueError(
+                f"{product.name} is not available in inventory. "
+                f"On hand is {q_qty(available)} {symbol}, this order needs {q_qty(quantity)} {symbol}.",
+                422,
+            )
 
 
 def confirm_order(db: Session, order: Order) -> Order:
