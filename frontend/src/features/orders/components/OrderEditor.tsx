@@ -3,7 +3,10 @@ import { useEffect, useMemo, useState } from "react"
 import { Button, Card, Field } from "../../../components/ui"
 import { lineKey } from "../ai-order"
 import type { AiProductMatch, DiscountType, OrderBody, OrderCatalogHit } from "../api"
-import { discountError, formatPkr, formatQty, orderAmounts, priceError, quantityError, todayIso } from "../logic"
+import { DeliveryFeeEditor } from "../../delivery/components/DeliveryFeeEditor"
+import { billableDeliveryFee, deliverySave, draftFromDelivery, type DeliveryDraft } from "../../delivery/utils"
+import type { DeliveryOrder } from "../../delivery/api"
+import { discountError, formatPkr, formatQty, money, orderAmounts, priceError, quantityError, todayIso } from "../logic"
 import { AiOrderQuery } from "./AiOrderQuery"
 import { OrderProductSearch } from "./OrderProductSearch"
 
@@ -53,6 +56,7 @@ export function OrderEditor({
   initialNotes = "",
   initialDiscountType = "AMOUNT",
   initialDiscountValue = "0",
+  initialDelivery = null,
   assist = false,
   serverError = null,
   onSubmit,
@@ -63,9 +67,10 @@ export function OrderEditor({
   initialNotes?: string
   initialDiscountType?: DiscountType
   initialDiscountValue?: string
+  initialDelivery?: DeliveryOrder | null
   assist?: boolean
   serverError?: string | null
-  onSubmit: (body: OrderBody, confirm: boolean) => Promise<void>
+  onSubmit: (body: OrderBody, confirm: boolean, delivery: ReturnType<typeof deliverySave>) => Promise<void>
   onCancel: () => void
 }) {
   const [lines, setLines] = useState<EditorLine[]>(initialLines)
@@ -77,6 +82,7 @@ export function OrderEditor({
   const [saving, setSaving] = useState(false)
   const [choicePending, setChoicePending] = useState(false)
   const [excluded, setExcluded] = useState<string[]>([])
+  const [delivery, setDelivery] = useState<DeliveryDraft>(draftFromDelivery(initialDelivery))
 
   useEffect(() => {
     if (serverError) setError(serverError)
@@ -201,6 +207,7 @@ export function OrderEditor({
           })),
         },
         confirm,
+        deliverySave(delivery),
       )
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Could not save the order")
@@ -373,6 +380,11 @@ export function OrderEditor({
               </table>
             </div>
           </Card>
+          <DeliveryFeeEditor
+            lines={lines.map((line) => ({ productId: line.productId, quantity: line.quantity, unitId: line.unitId }))}
+            value={delivery}
+            onChange={setDelivery}
+          />
           <Card className="p-4">
             <Field label="Notes">
               <textarea className="field" rows={3} value={notes} onChange={(event) => setNotes(event.target.value)} />
@@ -424,6 +436,23 @@ export function OrderEditor({
             <div className="flex items-center justify-between gap-4">
               <dt className="text-stone-500">Order discount</dt>
               <dd className="font-medium text-ink">{formatPkr(summary.orderDiscount)}</dd>
+            </div>
+            <div className="flex items-center justify-between gap-4">
+              <dt className="text-stone-500">Delivery charges</dt>
+              <dd className="font-medium text-ink">
+                {formatPkr(billableDeliveryFee(delivery.boyId ? delivery.finalFee : 0))}
+              </dd>
+            </div>
+            <div className="flex items-center justify-between gap-4">
+              <dt className="text-stone-500">Payable total</dt>
+              <dd className="font-medium text-ink">
+                {formatPkr(
+                  money(
+                    summary.grandTotal +
+                      billableDeliveryFee(delivery.boyId ? delivery.finalFee : 0),
+                  ),
+                )}
+              </dd>
             </div>
           </dl>
         </Card>

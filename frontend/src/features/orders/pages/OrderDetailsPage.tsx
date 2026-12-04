@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react"
 import { Link, useNavigate, useParams } from "react-router-dom"
 import { Card, ConfirmationDialog, DataTable, ErrorNote, LoadingState, PageHeader, StatCard, StatGrid, tableCellClass, tableHeadClass } from "../../../components/ui"
+import { DeliveryPaymentStatusBadge } from "../../delivery/components/DeliveryPaymentStatusBadge"
 import { OrderCustomerPanel, customerCancelMessage } from "../../customers/components/OrderCustomerPanel"
 import { cancelOrder, completeOrder, confirmOrder, deleteOrder, readOrder, type Order } from "../api"
 import { OrderStatusBadge } from "../components/OrderStatusBadge"
@@ -169,8 +170,21 @@ export function OrderDetailsPage() {
             <p className="flex justify-between gap-4"><span className="text-stone-500">Subtotal</span><span>{formatPkr(order.subtotal)}</span></p>
             <p className="flex justify-between gap-4"><span className="text-stone-500">Item discounts</span><span>{formatPkr(order.item_discount_total)}</span></p>
             <p className="flex justify-between gap-4"><span className="text-stone-500">Order discount</span><span>{formatPkr(order.order_discount_amount)}</span></p>
+            <p className="flex justify-between gap-4"><span className="text-stone-500">Delivery charges</span><span>{formatPkr(order.delivery ? order.delivery.final_delivery_fee : 0)}</span></p>
             <p className="flex justify-between gap-4 font-semibold text-ink"><span>Grand total</span><span>{formatPkr(order.grand_total)}</span></p>
+            <p className="flex justify-between gap-4 font-semibold text-ink"><span>Payable total</span><span>{formatPkr(order.payable_total)}</span></p>
           </Card>
+          {order.delivery ? (
+            <Card className="mt-4 space-y-3 p-4 text-sm">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="font-display text-xl text-ink">Delivery</h2>
+                <DeliveryPaymentStatusBadge status={order.delivery.payment_status} />
+              </div>
+              <p>{order.delivery.delivery_boy_name}</p>
+              <p className="flex justify-between"><span className="text-stone-500">Delivery fee</span><span>{formatPkr(order.delivery.final_delivery_fee)}</span></p>
+              {order.delivery.override_reason ? <p className="text-stone-600">{order.delivery.override_reason}</p> : null}
+            </Card>
+          ) : null}
         </>
       ) : null}
     </div>

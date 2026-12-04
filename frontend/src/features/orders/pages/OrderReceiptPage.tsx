@@ -80,9 +80,17 @@ export function OrderReceiptPage() {
           <span>Order discount</span>
           <span>{formatPkr(order.order_discount_amount)}</span>
         </p>
-        <p className="flex justify-between border-t border-stone-300 pt-2 text-base font-semibold">
+        <p className="flex justify-between">
+          <span>Delivery charges</span>
+          <span>{formatPkr(order.delivery ? order.delivery.final_delivery_fee : 0)}</span>
+        </p>
+        <p className="flex justify-between">
           <span>Grand total</span>
           <span>{formatPkr(order.grand_total)}</span>
+        </p>
+        <p className="flex justify-between border-t border-stone-300 pt-2 text-base font-semibold">
+          <span>Payable total</span>
+          <span>{formatPkr(order.payable_total)}</span>
         </p>
       </div>
       {order.notes ? <p className="mt-6 text-sm text-stone-600">{order.notes}</p> : null}

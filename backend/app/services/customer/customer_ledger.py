@@ -198,6 +198,7 @@ def list_available_orders(db: Session, customer_id: uuid.UUID) -> list[Available
             order_number=order.order_number,
             order_date=order.order_date,
             grand_total=order.grand_total,
+            payable_total=order.payable_total,
             status=order.status,
         )
         for order in rows
@@ -221,7 +222,7 @@ def add_order_to_ledger(
     existing = db.scalar(select(CustomerLedger.id).where(CustomerLedger.order_id == order.id))
     if existing is not None:
         raise CatalogueError("This order is already on a ledger", 409)
-    amount = q_money(order.grand_total)
+    amount = q_money(order.payable_total)
     paid = q_money(amount_paid)
     if paid < 0:
         raise CatalogueError("Amount paid cannot be negative", 422)

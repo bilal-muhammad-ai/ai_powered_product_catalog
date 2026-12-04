@@ -142,7 +142,7 @@ export function CustomerDetailsPage() {
     event.preventDefault()
     if (!chosenOrder) return
     const selectedOrder = available.find((order) => order.id === chosenOrder)
-    const paid = selectedOrder ? openingAmount(openingStatus, openingPaid, selectedOrder.grand_total) : null
+    const paid = selectedOrder ? openingAmount(openingStatus, openingPaid, selectedOrder.payable_total) : null
     if (!selectedOrder || paid === null) {
       setError("Enter an amount greater than zero and less than the order total.")
       return
@@ -326,7 +326,7 @@ export function CustomerDetailsPage() {
                   <span>
                     <span className="block font-medium text-ink">{order.order_number}</span>
                     <span className="block text-sm text-stone-600">
-                      {order.order_date} · {formatPkr(order.grand_total)}
+                      {order.order_date} · {formatPkr(order.payable_total)}
                     </span>
                   </span>
                 </label>

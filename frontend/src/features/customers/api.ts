@@ -63,6 +63,7 @@ export type AvailableOrder = {
   order_number: string
   order_date: string
   grand_total: string
+  payable_total: string
   status: string
 }
 

@@ -1,5 +1,6 @@
 import { ApiError, api } from "../../api/client"
 import type { Page } from "../../api/types"
+import type { DeliveryOrder } from "../delivery/api"
 
 export type OrderStatus = "DRAFT" | "CONFIRMED" | "COMPLETED" | "CANCELLED"
 export type DiscountType = "AMOUNT" | "PERCENT"
@@ -56,6 +57,7 @@ export type Order = {
   item_discount_total: string
   order_discount_amount: string
   grand_total: string
+  payable_total: string
   item_count: number
   total_quantity: string
   confirmed_at: string | null
@@ -68,6 +70,7 @@ export type Order = {
   customer_id: string | null
   customer: OrderCustomer | null
   ledger: OrderLedger | null
+  delivery: DeliveryOrder | null
   items: OrderItem[]
 }
 

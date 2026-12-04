@@ -2,6 +2,7 @@ import { useEffect, useState } from "react"
 import { useLocation, useNavigate, useParams } from "react-router-dom"
 import { ErrorNote, LoadingState, PageHeader } from "../../../components/ui"
 import { confirmOrder, createOrder, readOrder, updateOrder, type OrderBody } from "../api"
+import { assignDelivery, calculateStoredDeliveryFee, type DeliveryOrder, type DeliverySave } from "../../delivery/api"
 import { OrderEditor, type EditorLine } from "../components/OrderEditor"
 
 export function OrderFormPage() {
@@ -13,6 +14,7 @@ export function OrderFormPage() {
   const [notes, setNotes] = useState("")
   const [discountType, setDiscountType] = useState<"AMOUNT" | "PERCENT">("AMOUNT")
   const [discountValue, setDiscountValue] = useState("0")
+  const [delivery, setDelivery] = useState<DeliveryOrder | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -32,6 +34,7 @@ export function OrderFormPage() {
         setNotes(order.notes ?? "")
         setDiscountType(order.discount_type)
         setDiscountValue(order.discount_value)
+        setDelivery(order.delivery)
         setLines(
           order.items.map((item) => ({
             key: item.id,
@@ -55,8 +58,17 @@ export function OrderFormPage() {
       .catch((reason: Error) => setError(reason.message))
   }, [orderId, navigate])
 
-  async function save(body: OrderBody, confirm: boolean) {
+  async function save(body: OrderBody, confirm: boolean, deliverySave: DeliverySave | null) {
     const saved = orderId ? await updateOrder(orderId, body) : await createOrder(body)
+    if (deliverySave?.deliveryBoyId) {
+      await assignDelivery(saved.id, {
+        delivery_boy_id: deliverySave.deliveryBoyId,
+        apply_override: deliverySave.applyOverride,
+        final_delivery_fee: deliverySave.applyOverride ? deliverySave.finalDeliveryFee : undefined,
+        override_reason: deliverySave.overrideReason,
+      })
+      if (deliverySave.recalculate) await calculateStoredDeliveryFee(saved.id)
+    }
     if (!confirm) {
       navigate(`/orders/${saved.id}`)
       return
@@ -84,6 +96,7 @@ export function OrderFormPage() {
           initialNotes={notes}
           initialDiscountType={discountType}
           initialDiscountValue={discountValue}
+          initialDelivery={delivery}
           assist={!orderId}
           serverError={error}
           onSubmit={save}

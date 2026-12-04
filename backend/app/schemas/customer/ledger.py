@@ -59,4 +59,5 @@ class AvailableOrderOut(BaseModel):
     order_number: str
     order_date: date
     grand_total: Decimal
+    payable_total: Decimal
     status: OrderStatus

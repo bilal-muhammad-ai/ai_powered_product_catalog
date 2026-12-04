@@ -66,7 +66,7 @@ export function OrderCustomerPanel({ order, onAssigned }: { order: Order; onAssi
   async function addLedger(event: FormEvent) {
     event.preventDefault()
     if (!order.customer) return
-    const paid = openingAmount(openingStatus, openingPaid, order.grand_total)
+    const paid = openingAmount(openingStatus, openingPaid, order.payable_total)
     if (paid === null) {
       setError("Enter an amount greater than zero and less than the order total.")
       return
@@ -213,7 +213,7 @@ export function OrderCustomerPanel({ order, onAssigned }: { order: Order; onAssi
         <Modal title="Add to customer ledger" onClose={() => setLedgerOpen(false)}>
           <form className="space-y-4" onSubmit={(event) => void addLedger(event)}>
             <p>
-              {order.order_number} · {formatPkr(order.grand_total)}
+              {order.order_number} · {formatPkr(order.payable_total)}
             </p>
             <OpeningPaymentFields status={openingStatus} amount={openingPaid} onStatus={setOpeningStatus} onAmount={setOpeningPaid} />
             <div className="flex justify-end">

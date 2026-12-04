@@ -12,6 +12,7 @@ from app.core.exceptions import CatalogueError
 from app.models.customer.customer import Customer
 from app.models.enums import ProductStatus
 from app.models.order.enums import OrderStatus
+from app.models.delivery.order_delivery import OrderDelivery
 from app.models.order.item import OrderItem
 from app.models.order.order import Order
 from app.models.order.sequence import OrderSequence
@@ -20,6 +21,8 @@ from app.models.unit import Unit
 from app.schemas.order.order import OrderCustomerOut, OrderItemIn, OrderItemOut, OrderLedgerOut, OrderListItem, OrderOut, OrderWrite
 from app.services.inventory_valuation import q_qty
 from app.services.order import inventory as order_inventory
+from app.services.delivery.delivery_service import to_delivery_out
+from app.services.delivery.payable import refresh_payable_total
 from app.services.order.calculation import order_amounts, q_money, q_value
 from app.services.unit_conversion import to_selling_quantity
 
@@ -61,6 +64,7 @@ def _load(db: Session, order_id: uuid.UUID) -> Order:
             selectinload(Order.inventory_transaction),
             selectinload(Order.customer),
             selectinload(Order.ledger),
+            selectinload(Order.delivery).selectinload(OrderDelivery.delivery_boy),
         )
     )
     if order is None:
@@ -112,7 +116,7 @@ def _build_item(db: Session, data: OrderItemIn) -> OrderItem:
     )
 
 
-def _apply_totals(order: Order) -> None:
+def _apply_totals(db: Session, order: Order) -> None:
     amounts = order_amounts(
         [(item.quantity, item.unit_price, item.discount_type, item.discount_value) for item in order.items],
         order.discount_type,
@@ -126,6 +130,7 @@ def _apply_totals(order: Order) -> None:
     order.item_discount_total = amounts.item_discount_total
     order.order_discount_amount = amounts.order_discount_amount
     order.grand_total = amounts.grand_total
+    refresh_payable_total(db, order)
 
 
 def _replace_items(db: Session, order: Order, items: list[OrderItem]) -> None:
@@ -181,6 +186,7 @@ def to_order_out(order: Order) -> OrderOut:
         item_discount_total=order.item_discount_total,
         order_discount_amount=order.order_discount_amount,
         grand_total=order.grand_total,
+        payable_total=order.payable_total,
         item_count=len(order.items),
         total_quantity=quantity,
         confirmed_at=order.confirmed_at,
@@ -210,6 +216,7 @@ def to_order_out(order: Order) -> OrderOut:
             remaining_balance=ledger.remaining_balance,
             status=ledger.status,
         ),
+        delivery=None if order.delivery is None else to_delivery_out(order.delivery, order),
         items=[_item_out(item) for item in order.items],
     )
 
@@ -228,9 +235,10 @@ def create_order(db: Session, data: OrderWrite) -> Order:
         item_discount_total=Decimal("0.00"),
         order_discount_amount=Decimal("0.00"),
         grand_total=Decimal("0.00"),
+        payable_total=Decimal("0.00"),
     )
     order.items = items
-    _apply_totals(order)
+    _apply_totals(db, order)
     db.add(order)
     db.flush()
     return _load(db, order.id)
@@ -247,7 +255,7 @@ def update_order(db: Session, order_id: uuid.UUID, data: OrderWrite) -> Order:
     order.discount_type = data.discount_type
     order.discount_value = q_value(data.discount_value)
     _replace_items(db, order, items)
-    _apply_totals(order)
+    _apply_totals(db, order)
     db.flush()
     return _load(db, order.id)
 
@@ -258,7 +266,7 @@ def add_item(db: Session, order_id: uuid.UUID, data: OrderItemIn) -> Order:
         raise CatalogueError("Only a draft order can be edited", 409)
     order.items.append(_build_item(db, data))
     order_inventory.ensure_order_stock(db, order.items)
-    _apply_totals(order)
+    _apply_totals(db, order)
     db.flush()
     return _load(db, order.id)
 
@@ -281,7 +289,7 @@ def update_item(db: Session, order_id: uuid.UUID, item_id: uuid.UUID, data: Orde
     current.discount_type = built.discount_type
     current.discount_value = built.discount_value
     order_inventory.ensure_order_stock(db, order.items)
-    _apply_totals(order)
+    _apply_totals(db, order)
     db.flush()
     return _load(db, order.id)
 
@@ -295,7 +303,7 @@ def delete_item(db: Session, order_id: uuid.UUID, item_id: uuid.UUID) -> Order:
         raise CatalogueError("Order item not found", 404)
     order.items.remove(current)
     db.flush()
-    _apply_totals(order)
+    _apply_totals(db, order)
     db.flush()
     return _load(db, order.id)
 

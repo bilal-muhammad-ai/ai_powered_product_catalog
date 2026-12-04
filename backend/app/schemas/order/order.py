@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from app.models.customer.enums import LedgerStatus
 from app.models.order.enums import DiscountType, OrderStatus
+from app.schemas.delivery.order_delivery import OrderDeliveryOut
 
 
 def _blank_to_none(value: str | None) -> str | None:
@@ -95,6 +96,7 @@ class OrderOut(BaseModel):
     item_discount_total: Decimal
     order_discount_amount: Decimal
     grand_total: Decimal
+    payable_total: Decimal
     item_count: int
     total_quantity: Decimal
     confirmed_at: datetime | None
@@ -107,6 +109,7 @@ class OrderOut(BaseModel):
     customer_id: uuid.UUID | None = None
     customer: OrderCustomerOut | None = None
     ledger: OrderLedgerOut | None = None
+    delivery: OrderDeliveryOut | None = None
     items: list[OrderItemOut]
 
 

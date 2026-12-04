@@ -2,6 +2,7 @@ from app.models.attribute import AttributeOption, CategoryAttribute
 from app.models.base import Base
 from app.models.category import Category
 from app.models.customer import Customer, CustomerLedger, LedgerStatus
+from app.models.delivery import DeliveryBoy, DeliveryFeeSetting, DeliveryPaymentStatus, OrderDelivery
 from app.models.inventory import (
     InventorySequence,
     InventoryTransaction,
@@ -21,12 +22,16 @@ __all__ = [
     "CategoryAttribute",
     "Customer",
     "CustomerLedger",
+    "DeliveryBoy",
+    "DeliveryFeeSetting",
+    "DeliveryPaymentStatus",
     "DiscountType",
     "LedgerStatus",
     "InventorySequence",
     "InventoryTransaction",
     "InventoryTransactionItem",
     "Order",
+    "OrderDelivery",
     "OrderItem",
     "OrderSequence",
     "OrderStatus",
