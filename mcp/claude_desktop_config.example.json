@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "rehan-cement": {
+      "command": "/var/www/html/Rehan Cement Industory/mcp/.venv/bin/python",
+      "args": ["-m", "rehan_mcp"],
+      "env": {
+        "API_BASE_URL": "http://localhost:8000/api/v1"
+      }
+    }
+  }
+}
